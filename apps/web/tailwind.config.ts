@@ -1,0 +1,2 @@
+import type { Config } from "tailwindcss";
+export default {darkMode:"class",content:["./index.html","./src/**/*.{ts,tsx}"],theme:{extend:{colors:{background:"#0f0f13",surface:"#16161c",card:"#1c1c24",border:"#2a2a35",primary:"#7c3aed",secondary:"#a855f7",accent:"#fb923c",muted:"#a1a1aa",success:"#22c55e",danger:"#ef4444"},borderRadius:{card:"1.25rem",button:"0.75rem"},boxShadow:{glow:"0 0 30px rgba(124,58,237,.25)",card:"0 16px 40px rgba(0,0,0,.28)"},fontFamily:{Inter:["Inter","sans-serif"]}}}} satisfies Config;

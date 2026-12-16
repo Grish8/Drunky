@@ -1,0 +1,10 @@
+import { DEFAULT_MIN_DRINKING_AGE, DEFAULT_FALLBACK_AGE, FREE_PLAN, PREMIUM_PLAN } from "@drunky/shared";
+export function calculateAge(dob:string|Date,now=new Date()){const d=typeof dob==="string"?new Date(dob):dob;let age=now.getFullYear()-d.getFullYear();const m=now.getMonth()-d.getMonth();if(m<0||(m===0&&now.getDate()<d.getDate()))age--;return age;}
+export function isLegalDrinkingAge(dob:string|Date,countryCode:string,overrides:Record<string,number>={}){const age=calculateAge(dob);return age>=((overrides[countryCode.toUpperCase()]??DEFAULT_MIN_DRINKING_AGE[countryCode.toUpperCase()])??DEFAULT_FALLBACK_AGE);}
+export function haversineKm(lat1:number,lng1:number,lat2:number,lng2:number){const r=6371,toRad=(n:number)=>n*Math.PI/180;const dLat=toRad(lat2-lat1),dLng=toRad(lng2-lng1);const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;return r*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));}
+export function formatDistance(km:number){if(km<0.1)return "< 100 m away";return `${km.toFixed(1)} km away`;}
+export function evaluateSwipe(swiperId:string,targetId:string,direction:string,targetLikedSwiper:boolean){return {isMatch:direction!=="pass"&&targetLikedSwiper&&swiperId!==targetId};}
+export function scoreDiscoveryCandidate(card:{interests:string[];drinks:string[];distanceKm:number},viewerInterests:string[]){const shared=card.interests.filter(i=>viewerInterests.includes(i)).length;return shared*3-Math.min(card.distanceKm,100)*0.05+(card.drinks.length?1:0);}
+export function canSwipe(plan:"free"|"premium",swipesToday:number){return plan==="premium"||swipesToday<FREE_PLAN.dailySwipes;}
+export function maxRadiusFor(plan:"free"|"premium"){return plan==="premium"?PREMIUM_PLAN.maxRadiusKm:FREE_PLAN.maxRadiusKm;}
+export function isPremiumActive(subscription?:{status:string;currentPeriodEnd?:string|Date}|null){return !!subscription&&(subscription.status==="active"&&(!subscription.currentPeriodEnd||new Date(subscription.currentPeriodEnd)>new Date()));}

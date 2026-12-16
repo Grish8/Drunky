@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { and,eq } from "drizzle-orm";
+import { reportSchema } from "@drunky/validation";
+import { z } from "zod";
+import { requireAuth } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { db } from "../database/client";
+import { userReports,userBlocks,trustedContacts } from "../database/schema";
+const router=Router();
+router.post("/reports",requireAuth,validateBody(reportSchema),async(req:any,res,next)=>{try{await db.insert(userReports).values({reporterId:req.auth.id,targetId:req.body.targetId,category:req.body.category,description:req.body.description,context:req.body.context||{},status:"open"});res.status(201).json({reported:true})}catch(e){next(e)}});
+router.post("/blocks",requireAuth,validateBody(z.object({targetId:z.string().uuid()})),async(req:any,res,next)=>{try{await db.insert(userBlocks).values({blockerId:req.auth.id,blockedId:req.body.targetId}).onConflictDoNothing();res.status(204).send()}catch(e){next(e)}});
+router.delete("/blocks/:userId",requireAuth,async(req:any,res,next)=>{try{await db.delete(userBlocks).where(and(eq(userBlocks.blockerId,req.auth.id),eq(userBlocks.blockedId,req.params.userId)));res.status(204).send()}catch(e){next(e)}});
+router.get("/trusted-contacts",requireAuth,async(req:any,res,next)=>{try{res.json(await db.select().from(trustedContacts).where(eq(trustedContacts.userId,req.auth.id)))}catch(e){next(e)}});
+router.post("/trusted-contacts",requireAuth,validateBody(z.object({name:z.string().min(1),phone:z.string().optional(),email:z.string().email().optional()})),async(req:any,res,next)=>{try{const [row]=await db.insert(trustedContacts).values({userId:req.auth.id,...req.body}).returning();res.status(201).json(row)}catch(e){next(e)}});
+export default router;

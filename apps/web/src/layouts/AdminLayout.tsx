@@ -1,0 +1,5 @@
+import { Outlet,NavLink,useNavigate } from "react-router-dom";
+import { useEffect,useState } from "react";
+import { api } from "../lib/api";
+const items=[["Dashboard","/admin"],["Users","/admin/users"],["Reports","/admin/reports"],["Verifications","/admin/verifications"],["Venues","/admin/venues"],["Administrators","/admin/admins"],["Settings","/admin/settings"],["Audit Logs","/admin/audit-logs"]];
+export default function AdminLayout(){const [admin,setAdmin]=useState<any>(null);const navigate=useNavigate();useEffect(()=>{api.admin.me().then(setAdmin).catch(()=>navigate("/admin/login"))},[navigate]);if(!admin)return <div className="p-8">Loading admin...</div>;return <div className="min-h-screen"><aside className="fixed h-full w-60 border-r border-border bg-surface p-4"><div className="mb-6 text-xl font-bold">Admin Realm</div>{items.map(([label,to])=><NavLink key={to} to={to} end={to==="/admin"} className={({isActive})=>`block rounded-button px-3 py-2.5 ${isActive?"bg-primary":"text-muted"}`}>{label}</NavLink>)}<div className="mt-6 text-xs text-muted">{admin.email}<br/>{admin.role}</div></aside><main className="ml-60 p-6"><Outlet/></main></div>}

@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { z } from "zod";
+import { requireAuth } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { listNotifications,markRead,markAllRead } from "../services/notification.service";
+import { db } from "../database/client";
+import { platformSettings } from "../database/schema";
+import { eq } from "drizzle-orm";
+const router=Router();
+router.get("/",requireAuth,async(req:any,res,next)=>{try{res.json(await listNotifications(req.auth.id))}catch(e){next(e)}});
+router.post("/:id/read",requireAuth,async(req:any,res,next)=>{try{await markRead(req.auth.id,req.params.id);res.status(204).send()}catch(e){next(e)}});
+router.post("/read-all",requireAuth,async(req:any,res,next)=>{try{await markAllRead(req.auth.id);res.status(204).send()}catch(e){next(e)}});
+router.get("/preferences",requireAuth,async(req:any,res)=>{const [row]=await db.select().from(platformSettings).where(eq(platformSettings.key,`notification_preferences:${req.auth.id}`)).limit(1);res.json(row?.value||{push:true,email:true,meetups:true,matches:true,messages:true})});
+router.put("/preferences",requireAuth,validateBody(z.record(z.boolean())),async(req:any,res)=>{await db.insert(platformSettings).values({key:`notification_preferences:${req.auth.id}`,value:req.body}).onConflictDoUpdate({target:platformSettings.key,set:{value:req.body,updatedAt:new Date()}});res.json(req.body)});
+export default router;

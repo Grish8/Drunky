@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { discoveryQuerySchema,availabilitySchema,locationSchema,swipeSchema } from "@drunky/validation";
+import { validateQuery,validateBody } from "../middleware/validate";
+import { requireAuth } from "../middleware/auth";
+import { swipeLimiter } from "../middleware/rateLimit";
+import { getDiscoveryFeed,setAvailability,updateLocation,recordSwipe } from "../services/discovery.service";
+const router=Router();
+router.get("/feed",requireAuth,validateQuery(discoveryQuerySchema),async(req:any,res,next)=>{try{const q:any=req.query;const interests=q.interests?.split(",").filter(Boolean);const drinks=q.drinks?.split(",").filter(Boolean);res.json(await getDiscoveryFeed(req.auth.id,q.radiusKm,interests,drinks))}catch(e){next(e)}});
+router.post("/availability",requireAuth,validateBody(availabilitySchema),async(req:any,res,next)=>{try{await setAvailability(req.auth.id,req.body.status,req.body.radiusKm);res.status(204).send()}catch(e){next(e)}});
+router.post("/location",requireAuth,validateBody(locationSchema),async(req:any,res,next)=>{try{await updateLocation(req.auth.id,req.body.latitude,req.body.longitude,req.body.accuracyM);res.status(204).send()}catch(e){next(e)}});
+router.post("/swipe",requireAuth,swipeLimiter,validateBody(swipeSchema),async(req:any,res,next)=>{try{res.json(await recordSwipe(req.auth.id,req.body.targetId,req.body.direction))}catch(e){next(e)}});
+export default router;

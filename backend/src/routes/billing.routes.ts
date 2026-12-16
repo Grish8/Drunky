@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { eq,desc } from "drizzle-orm";
+import { z } from "zod";
+import { requireAuth } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { db } from "../database/client";
+import { subscriptions,payments } from "../database/schema";
+const router=Router();
+router.get("/plans",(_req,res)=>res.json([{id:"free",name:"Free",dailySwipes:30,maxRadiusKm:10,priceCents:0},{id:"premium",name:"Premium",dailySwipes:null,maxRadiusKm:15,priceCents:799}]));
+router.post("/subscribe",requireAuth,validateBody(z.object({provider:z.enum(["stripe","mpesa","mock"])})),async(req:any,res,next)=>{try{const provider=req.body.provider==="mock"?"stripe":req.body.provider;const start=new Date(),end=new Date(Date.now()+30*24*3600_000);const [subscription]=await db.insert(subscriptions).values({userId:req.auth.id,plan:"premium",provider:provider as "stripe"|"mpesa",providerSubscriptionId:req.body.provider==="mock"?`mock_${crypto.randomUUID()}`:undefined,status:"active",currentPeriodStart:start,currentPeriodEnd:end,cancelAtPeriodEnd:false}).returning();await db.insert(payments).values({userId:req.auth.id,subscriptionId:subscription.id,provider,providerPaymentId:req.body.provider==="mock"?`mock_pay_${crypto.randomUUID()}`:undefined,amountCents:799,currency:"USD",status:"succeeded",metadata:{mock:req.body.provider==="mock"}});res.status(201).json(subscription)}catch(e){next(e)}});
+router.get("/payments",requireAuth,async(req:any,res,next)=>{try{res.json(await db.select().from(payments).where(eq(payments.userId,req.auth.id)).orderBy(desc(payments.createdAt)))}catch(e){next(e)}});
+export default router;

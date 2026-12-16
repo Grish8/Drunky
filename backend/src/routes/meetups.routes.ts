@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { and,eq,or,desc } from "drizzle-orm";
+import { requireAuth } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { meetupInviteSchema,meetupResponseSchema } from "@drunky/validation";
+import { db } from "../database/client";
+import { meetups,matches,venues } from "../database/schema";
+import { ApiError } from "../middleware/error";
+import { createNotification } from "../services/notification.service";
+const router=Router();
+router.get("/",requireAuth,async(req:any,res,next)=>{try{const rows=await db.select({meetup:meetups,venue:venues,match:matches}).from(meetups).innerJoin(venues,eq(meetups.venueId,venues.id)).innerJoin(matches,eq(meetups.matchId,matches.id)).where(and(or(eq(matches.userAId,req.auth.id),eq(matches.userBId,req.auth.id)),eq(meetups.status,"pending"))).orderBy(desc(meetups.scheduledAt));res.json(rows.map(r=>({...r.meetup,venue:r.venue})))}catch(e){next(e)}});
+router.post("/",requireAuth,validateBody(meetupInviteSchema),async(req:any,res,next)=>{try{const [match]=await db.select().from(matches).where(eq(matches.id,req.body.matchId)).limit(1);if(!match||![match.userAId,match.userBId].includes(req.auth.id))throw new ApiError(404,"MATCH_NOT_FOUND","Match not found");const [venue]=await db.select().from(venues).where(eq(venues.id,req.body.venueId)).limit(1);if(!venue)throw new ApiError(404,"VENUE_NOT_FOUND","Venue not found");const [row]=await db.insert(meetups).values({matchId:req.body.matchId,venueId:req.body.venueId,createdBy:req.auth.id,scheduledAt:new Date(req.body.scheduledAt),status:"pending",note:req.body.note}).returning();const recipient=match.userAId===req.auth.id?match.userBId:match.userAId;await createNotification(recipient,"meetup","Meetup invitation","Someone invited you to a meetup",{meetupId:row.id});res.status(201).json({...row,venue})}catch(e){next(e)}});
+router.post("/:id/respond",requireAuth,validateBody(meetupResponseSchema),async(req:any,res,next)=>{try{const [row]=await db.select({meetup:meetups,match:matches}).from(meetups).innerJoin(matches,eq(meetups.matchId,matches.id)).where(eq(meetups.id,req.params.id)).limit(1);if(!row||![row.match.userAId,row.match.userBId].includes(req.auth.id))throw new ApiError(404,"MEETUP_NOT_FOUND","Meetup not found");await db.update(meetups).set({status:req.body.status,updatedAt:new Date()}).where(eq(meetups.id,row.meetup.id));res.status(204).send()}catch(e){next(e)}});
+router.post("/:id/cancel",requireAuth,async(req:any,res,next)=>{try{const [row]=await db.select({meetup:meetups,match:matches}).from(meetups).innerJoin(matches,eq(meetups.matchId,matches.id)).where(eq(meetups.id,req.params.id)).limit(1);if(!row||![row.match.userAId,row.match.userBId].includes(req.auth.id))throw new ApiError(404,"MEETUP_NOT_FOUND","Meetup not found");await db.update(meetups).set({status:"cancelled",updatedAt:new Date()}).where(eq(meetups.id,row.meetup.id));res.status(204).send()}catch(e){next(e)}});
+export default router;

@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { and,eq,desc,or,sql } from "drizzle-orm";
+import { requireAuth } from "../middleware/auth";
+import { db } from "../database/client";
+import { matches,conversations,messages } from "../database/schema";
+import { ApiError } from "../middleware/error";
+const router=Router();
+router.get("/conversations",requireAuth,async(req:any,res,next)=>{try{const rows=await db.select({conversation:conversations,match:matches}).from(conversations).innerJoin(matches,eq(conversations.matchId,matches.id)).where(and(or(eq(matches.userAId,req.auth.id),eq(matches.userBId,req.auth.id)),sql`${matches.unmatchedAt} is null`)).orderBy(desc(conversations.lastMessageAt));const items=await Promise.all(rows.map(async (r:any)=>{const [last]=await db.select().from(messages).where(eq(messages.conversationId,r.conversation.id)).orderBy(desc(messages.createdAt)).limit(1);const unread=await db.select().from(messages).where(and(eq(messages.conversationId,r.conversation.id),sql`${messages.readAt} is null`));return {id:r.conversation.id,matchId:r.match.id,lastMessage:last?.text||null,lastMessageAt:r.conversation.lastMessageAt,unreadCount:unread.filter((m:any)=>m.senderId!==req.auth.id).length}}));res.json(items)}catch(e){next(e)}});
+router.get("/conversations/:id/messages",requireAuth,async(req:any,res,next)=>{try{const [row]=await db.select({conversation:conversations,match:matches}).from(conversations).innerJoin(matches,eq(conversations.matchId,matches.id)).where(eq(conversations.id,req.params.id)).limit(1);if(!row||![row.match.userAId,row.match.userBId].includes(req.auth.id))throw new ApiError(404,"CONVERSATION_NOT_FOUND","Conversation not found");const rows=await db.select().from(messages).where(eq(messages.conversationId,row.conversation.id)).orderBy(desc(messages.createdAt)).limit(100);await db.update(messages).set({readAt:new Date()}).where(and(eq(messages.conversationId,row.conversation.id),sql`${messages.readAt} is null`));res.json(rows.reverse())}catch(e){next(e)}});
+export default router;
