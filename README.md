@@ -44,3 +44,6 @@ npm run build
 ```
 
 Deploy the web app from `apps/web/dist`, the API build from `backend/dist`, and configure Neon/PostGIS storage and environment variables.
+
+# Drunky
+matching and socializing nearest people to have fun.
