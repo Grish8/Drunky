@@ -20,6 +20,8 @@ import notificationRoutes from "./routes/notifications.routes";
 import billingRoutes from "./routes/billing.routes";
 import adminRoutes from "./routes/admin.routes";
 import { createSocketServer } from "./sockets/index";
+import { repairSchema } from "./database/repair";
+import { pool } from "./database/client";
 const app=express();
 const origins=(process.env.CLIENT_ORIGIN||"http://localhost:5173").split(",").map(s=>s.trim());
 app.use(helmet({crossOriginResourcePolicy:{policy:"cross-origin"}}));
@@ -45,4 +47,16 @@ app.use(errorHandler);
 const httpServer=createServer(app);
 createSocketServer(httpServer);
 const port=Number(process.env.PORT||4000);
-httpServer.listen(port,()=>console.log(`Drunky API listening on http://localhost:${port}`));
+async function startServer(){
+  if(process.env.AUTO_REPAIR_SCHEMA!=="false") await repairSchema();
+  httpServer.listen(port,()=>console.log(`Drunky API listening on http://localhost:${port}`));
+}
+startServer().catch(async error=>{
+  console.error("❌ Backend startup failed:",error);
+  try{
+    await pool.end();
+  }catch(closeError){
+    console.error("❌ Failed to close database pool:",closeError);
+  }
+  process.exitCode=1;
+});

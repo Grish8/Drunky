@@ -4,7 +4,7 @@
 
 1. Create a Neon PostgreSQL database.
 2. Set `DATABASE_URL`.
-3. Run `npm run db:migrate` and `npm run db:seed`.
+3. Ensure generated Drizzle migration files are committed, then run `npm run db:migrate` and `npm run db:seed`.
 
 ## Render API
 

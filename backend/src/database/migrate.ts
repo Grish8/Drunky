@@ -1,18 +1,48 @@
-import dotenv from "dotenv";
-import path from "node:path";
-dotenv.config({ path: path.resolve(process.cwd(), ".env") });
-dotenv.config({ path: path.resolve(process.cwd(), "../.env") });
-import fs from "node:fs/promises";
-import { pool } from "./client";
-import { execFileSync } from "node:child_process";
-async function migrate(){
-  if (!process.env.DATABASE_URL) {
-    throw new Error("DATABASE_URL is required. Copy .env.example to .env and set a Neon or PostgreSQL connection URL.");
+import fs from 'node:fs';
+import path from 'node:path';
+import { pool } from './client';
+
+async function applySqlFile(client: any, file: string) {
+  console.log('Applying SQL migration:', file);
+  await client.query(fs.readFileSync(file, 'utf8'));
+  await client.query('INSERT INTO _drunky_migrations(name) VALUES($1)', [path.basename(file)]);
+}
+
+async function main() {
+  const sqlDir = path.resolve(process.cwd(), '../database/migrations');
+  const client = await pool.connect();
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS _drunky_migrations (
+        name text PRIMARY KEY,
+        applied_at timestamptz DEFAULT now()
+      )
+    `);
+
+    // PostGIS extensions must exist before the generated column SQL runs
+    await client.query('CREATE EXTENSION IF NOT EXISTS postgis');
+    await client.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+
+    const files = fs.readdirSync(sqlDir).filter(f => f.endsWith('.sql')).sort();
+    for (const file of files) {
+      const applied = await client.query(
+        'SELECT 1 FROM _drunky_migrations WHERE name=$1', [file]
+      );
+      if (applied.rowCount) {
+        console.log('↷ Skipping (already applied):', file);
+        continue;
+      }
+      await applySqlFile(client, path.join(sqlDir, file));
+    }
+  } finally {
+    client.release();
   }
-  await pool.query(`CREATE TABLE IF NOT EXISTS _drunky_migrations (name text primary key, applied_at timestamptz not null default now())`);
-  const dir=path.resolve(process.cwd(),"../database/migrations");let files:string[]=[];try{files=(await fs.readdir(dir)).filter(f=>f.endsWith(".sql")).sort()}catch{}
-  for(const file of files){const exists=await pool.query("select 1 from _drunky_migrations where name=$1",[file]);if(exists.rowCount)continue;const sql=await fs.readFile(path.join(dir,file),"utf8");await pool.query("BEGIN");try{await pool.query(sql);await pool.query("insert into _drunky_migrations(name) values($1)",[file]);await pool.query("COMMIT")}catch(e){await pool.query("ROLLBACK");throw e}}
-  execFileSync(process.platform==="win32"?"npx.cmd":"npx",["drizzle-kit","push","--force"],{cwd:process.cwd(),stdio:"inherit"});
+
+  console.log('✅ Migrations complete');
   await pool.end();
 }
-migrate().catch(e=>{console.error(e);process.exit(1)});
+
+main().catch((e) => {
+  console.error('❌ Migration failed:', e);
+  process.exit(1);
+});

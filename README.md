@@ -25,7 +25,7 @@ npm run db:migrate
 npm run db:seed
 ```
 
-The migration creates PostGIS, pgcrypto, generated geography columns, and spatial indexes. `npm run db:seed` creates `admin@drunky.dev` with password `AdminPassw0rd!` and demo users.
+Generate and commit a Drizzle migration whenever the schema changes. `npm run db:migrate` applies the committed Drizzle migrations, then the PostGIS SQL migrations, without pushing schema changes directly to the database. `npm run db:seed` creates `admin@drunky.dev` with password `AdminPassw0rd!` and demo users.
 
 ## Development
 

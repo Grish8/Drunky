@@ -1,6 +1,12 @@
 import { z } from "zod";
-export const strongPassword=z.string().min(10).regex(/[A-Z]/).regex(/[a-z]/).regex(/\d/).regex(/[^A-Za-z0-9]/);
-export const registerSchema=z.object({fullName:z.string().min(2),email:z.string().email(),password:strongPassword,dateOfBirth:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),countryCode:z.string().length(2),gender:z.enum(["woman","man","nonbinary","other"]),acceptedTerms:z.literal(true),acceptedPrivacy:z.literal(true)});
+export const strongPassword = z
+  .string()
+  .min(10, "Password must be at least 10 characters")
+  .regex(/[A-Z]/, "Password must contain an uppercase letter")
+  .regex(/[a-z]/, "Password must contain a lowercase letter")
+  .regex(/[0-9]/, "Password must contain a number")
+  .regex(/[^A-Za-z0-9]/, "Password must contain a symbol");
+export const registerSchema=z.object({fullName:z.string().min(2),email:z.string().email(),password:strongPassword,dateOfBirth:z.string().regex(/^\d{4}-\d{2}-\d{2}$/,"Date of birth must be in YYYY-MM-DD format"),countryCode:z.string().length(2),gender:z.enum(["woman","man","nonbinary","other"]),acceptedTerms:z.literal(true),acceptedPrivacy:z.literal(true)});
 export const loginSchema=z.object({email:z.string().email(),password:z.string().min(1)});
 export const updateProfileSchema=z.object({displayName:z.string().min(2).optional(),bio:z.string().max(500).optional(),gender:z.enum(["woman","man","nonbinary","other"]).optional(),lookingFor:z.array(z.string()).optional(),favoriteDrinks:z.array(z.string()).optional(),interests:z.array(z.string()).optional(),languages:z.array(z.string()).optional(),activities:z.array(z.string()).optional(),visibility:z.record(z.boolean()).optional()});
 export const availabilitySchema=z.object({status:z.enum(["available","later","offline"]),radiusKm:z.number().min(1).max(15).optional()});
@@ -12,7 +18,7 @@ export const reportSchema=z.object({targetId:z.string().uuid(),category:z.enum([
 export const meetupInviteSchema=z.object({matchId:z.string().uuid(),venueId:z.string().uuid(),scheduledAt:z.string().datetime(),note:z.string().max(500).optional()});
 export const meetupResponseSchema=z.object({status:z.enum(["accepted","declined"])});
 export const adminLoginSchema=z.object({email:z.string().email(),password:z.string().min(1)});
-export const adminMfaVerifySchema=z.object({code:z.string().regex(/^\d{6}$/)});
+export const adminMfaVerifySchema=z.object({code:z.string().regex(/^\d{6}$/,"Code must be exactly 6 digits")});
 export const adminUserActionSchema=z.object({action:z.enum(["suspend","ban","restore","delete"]),reason:z.string().optional()});
 export const adminSettingsSchema=z.object({value:z.record(z.unknown())});
 export type RegisterInput=z.infer<typeof registerSchema>;

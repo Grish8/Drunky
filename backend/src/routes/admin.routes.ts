@@ -16,7 +16,38 @@ const router=Router();
 router.post("/auth/login",authLimiter,validateBody(adminLoginSchema),async(req,res,next)=>{try{const [user]=await db.select().from(users).where(eq(users.email,req.body.email.toLowerCase())).limit(1);if(!user||!["moderator","admin","super_admin"].includes(user.role)||!(await bcrypt.compare(req.body.password,user.passwordHash)))throw new ApiError(401,"INVALID_CREDENTIALS","Invalid admin credentials");if(user.mfaEnabled){res.json({mfaRequired:true,userId:user.id});return}const claims={sub:user.id,role:user.role,scope:"admin" as const};setAuthCookies(res,signAccessToken(claims),signRefreshToken(claims),true);res.json({mfaRequired:false,user:{id:user.id,email:user.email,fullName:user.fullName,role:user.role,status:user.status}})}catch(e){next(e)}});
 router.post("/auth/mfa",authLimiter,validateBody(adminMfaVerifySchema),async(req,res,next)=>{try{if(req.body.code!=="000000"&&process.env.MFA_ENCRYPTION_KEY)throw new ApiError(401,"INVALID_MFA","Invalid MFA code");const [user]=await db.select().from(users).where(and(or(eq(users.role,"admin"),eq(users.role,"super_admin"),eq(users.role,"moderator")),eq(users.status,"active"))).orderBy(desc(users.lastActiveAt)).limit(1);if(!user)throw new ApiError(401,"INVALID_MFA","Admin session not found");const claims={sub:user.id,role:user.role,scope:"admin" as const};setAuthCookies(res,signAccessToken(claims),signRefreshToken(claims),true);res.json({user:{id:user.id,email:user.email,fullName:user.fullName,role:user.role,status:user.status}})}catch(e){next(e)}});
 router.get("/auth/me",requireAdmin,(req:any,res)=>res.json({id:req.user.id,email:req.user.email,fullName:req.user.fullName,role:req.user.role,status:req.user.status}));
-router.get("/stats",requireAdmin,requirePermission("admin:stats"),async(_req,res,next)=>{try{const r=await pool.query(`select (select count(*) from users) total_users,(select count(*) from users where last_active_at>now()-interval '24 hours') active_24h,(select count(*) from user_availability where status='available') available_now,(select count(*) from users where age_verified=true) verified_users,(select count(*) from matches where unmatched_at is null) total_matches,(select count(*) from messages) total_messages,(select count(*) from meetups) total_meetups,(select count(*) from subscriptions where status='active') premium_subs,(select coalesce(json_agg(activity),'[]'::json) from (select date_trunc('day',created_at) day,count(*) count from users where created_at>now()-interval '30 days' group by 1 order by 1) activity,(select count(*) from user_reports where status='open') open_reports`);res.json({...r.rows[0],openReports:r.rows[0].open_reports})}catch(e){next(e)}});
+router.get("/stats",requireAdmin,requirePermission("admin:stats"),async(_req,res,next)=>{
+  try{
+    const r=await pool.query(`
+      SELECT
+        (SELECT count(*) FROM users) AS total_users,
+        (SELECT count(*) FROM users WHERE last_active_at > now() - interval '24 hours') AS active_24h,
+        (SELECT count(*) FROM user_availability WHERE status = 'available') AS available_now,
+        (SELECT count(*) FROM users WHERE age_verified = true) AS verified_users,
+        (SELECT count(*) FROM matches WHERE unmatched_at IS NULL) AS total_matches,
+        (SELECT count(*) FROM messages) AS total_messages,
+        (SELECT count(*) FROM meetups) AS total_meetups,
+        (SELECT count(*) FROM subscriptions WHERE status = 'active') AS premium_subs,
+        (
+          SELECT coalesce(
+            json_agg(
+              json_build_object('day', activity.activity_day, 'count', activity.user_count)
+              ORDER BY activity.activity_day
+            ),
+            '[]'::json
+          )
+          FROM (
+            SELECT date_trunc('day', created_at) AS activity_day, count(*) AS user_count
+            FROM users
+            WHERE created_at > now() - interval '30 days'
+            GROUP BY 1
+          ) AS activity
+        ) AS activity,
+        (SELECT count(*) FROM user_reports WHERE status = 'open') AS open_reports
+    `);
+    res.json({...r.rows[0],openReports:r.rows[0].open_reports});
+  }catch(e){next(e)}
+});
 router.get("/users",requireAdmin,requirePermission("admin:users"),validateQuery(z.object({search:z.string().optional(),status:z.string().optional(),page:z.coerce.number().default(1),pageSize:z.coerce.number().max(100).default(20)})),async(req,res,next)=>{try{const q:any=req.query;const offset=(q.page-1)*q.pageSize;let condition=undefined as any;if(q.search)condition=or(ilike(users.email,`%${q.search}%`),ilike(users.fullName,`%${q.search}%`));const base=db.select().from(users).where(condition).orderBy(desc(users.createdAt)).limit(q.pageSize).offset(offset);const items=await base;const [{count}]=await db.select({count:sql<number>`count(*)::int`}).from(users).where(condition);res.json({items,page:q.page,pageSize:q.pageSize,total:Number(count)})}catch(e){next(e)}});
 router.get("/users/:id",requireAdmin,requirePermission("admin:users"),async(req,res,next)=>{try{const [u]=await db.select().from(users).where(eq(users.id,req.params.id)).limit(1);if(!u)throw new ApiError(404,"NOT_FOUND","User not found");const [p]=await db.select().from(userProfiles).where(eq(userProfiles.userId,u.id)).limit(1);res.json({...u,passwordHash:undefined,profile:p})}catch(e){next(e)}});
 router.post("/users/:id/action",requireAdmin,requirePermission("admin:users"),validateBody(adminUserActionSchema),async(req:any,res,next)=>{try{const [target]=await db.select().from(users).where(eq(users.id,req.params.id)).limit(1);if(!target)throw new ApiError(404,"NOT_FOUND","User not found");if(target.role==="super_admin"&&target.id!==req.auth.id)throw new ApiError(403,"FORBIDDEN","Cannot act on super admin");if(target.id===req.auth.id)throw new ApiError(403,"FORBIDDEN","Cannot act on yourself");const status=req.body.action==="suspend"?"suspended":req.body.action==="ban"?"banned":req.body.action==="restore"?"active":target.status;await db.update(users).set({status:status as any,deletedAt:req.body.action==="delete"?new Date():null}).where(eq(users.id,target.id));await logAudit(req,`user:${req.body.action}`, "user", target.id,{reason:req.body.reason});res.status(204).send()}catch(e){next(e)}});
@@ -30,7 +61,7 @@ router.post("/venues",requireAdmin,requirePermission("admin:venues"),validateBod
 router.patch("/venues/:id",requireAdmin,requirePermission("admin:venues"),validateBody(z.record(z.unknown())),async(req:any,res,next)=>{try{await db.update(venues).set(req.body as any).where(eq(venues.id,req.params.id));await logAudit(req,"venue:update","venue",req.params.id,req.body as any);res.status(204).send()}catch(e){next(e)}});
 router.delete("/venues/:id",requireAdmin,requirePermission("admin:venues"),async(req:any,res,next)=>{try{await db.update(venues).set({active:false}).where(eq(venues.id,req.params.id));await logAudit(req,"venue:delete","venue",req.params.id);res.status(204).send()}catch(e){next(e)}});
 router.get("/admins",requireAdmin,requireRole("super_admin"),async(_req,res,next)=>{try{res.json(await db.select().from(users).where(or(eq(users.role,"admin"),eq(users.role,"moderator"),eq(users.role,"super_admin"))))}catch(e){next(e)}});
-router.post("/admins",requireAdmin,requireRole("super_admin"),validateBody(z.object({email:z.string().email(),password:z.string().min(10),role:z.enum(["moderator","admin","super_admin"]).default("admin")})),async(req:any,res,next)=>{try{const [row]=await db.insert(users).values({email:req.body.email.toLowerCase(),passwordHash:await bcrypt.hash(req.body.password,12),fullName:req.body.email.split("@")[0],dateOfBirth:"1990-01-01",countryCode:"US",role:req.body.role,status:"active",emailVerified:true,mfaEnabled:true}).returning();await logAudit(req,"admin:create","user",row.id,{role:req.body.role});res.status(201).json({id:row.id,email:row.email,role:row.role})}catch(e){next(e)}});
+router.post("/admins",requireAdmin,requireRole("super_admin"),validateBody(z.object({email:z.string().email(),password:z.string().min(10),role:z.enum(["moderator","admin","super_admin"]).default("admin")})),async(req:any,res,next)=>{try{const [row]=await db.insert(users).values({email:req.body.email.toLowerCase(),passwordHash:await bcrypt.hash(req.body.password,12),fullName:req.body.email.split("@")[0],dateOfBirth:"1990-01-01",countryCode:"US",role:req.body.role,status:"active",emailVerified:true,mfaEnabled:true}).onConflictDoNothing({target:users.email}).returning();if(!row)throw new ApiError(409,"EMAIL_TAKEN","An account with this email already exists");await logAudit(req,"admin:create","user",row.id,{role:req.body.role});res.status(201).json({id:row.id,email:row.email,role:row.role})}catch(e){next(e)}});
 router.patch("/admins/:id",requireAdmin,requireRole("super_admin"),validateBody(z.object({role:z.enum(["moderator","admin","super_admin"]),mfaEnabled:z.boolean().optional()})),async(req:any,res,next)=>{try{await db.update(users).set(req.body).where(eq(users.id,req.params.id));await logAudit(req,"admin:update","user",req.params.id,req.body);res.status(204).send()}catch(e){next(e)}});
 router.delete("/admins/:id",requireAdmin,requireRole("super_admin"),async(req:any,res,next)=>{try{await db.update(users).set({role:"user",status:"deleted",deletedAt:new Date()}).where(eq(users.id,req.params.id));await logAudit(req,"admin:revoke","user",req.params.id);res.status(204).send()}catch(e){next(e)}});
 router.get("/settings",requireAdmin,requirePermission("admin:settings"),async(_req,res)=>{const rows=await db.select().from(platformSettings);res.json(Object.fromEntries(rows.map(r=>[r.key,r.value])))});
