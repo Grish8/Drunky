@@ -1,5 +1,5 @@
 import { Router } from "express";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { registerSchema,loginSchema } from "@drunky/validation";
 import { validateBody } from "../middleware/validate";
 import { authLimiter } from "../middleware/rateLimit";

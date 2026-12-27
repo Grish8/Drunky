@@ -1,7 +1,7 @@
 import { pgTable, pgEnum, uuid, varchar, text, boolean, integer, numeric, timestamp, jsonb, uniqueIndex, index, date, doublePrecision } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 export const roleEnum=pgEnum("role",["user","moderator","admin","super_admin"]);
-export const accountStatusEnum=pgEnum("account_status",["active","suspended","banned","deleted"]);
+export const accountStatusEnum=pgEnum("account_status",["active","suspended","banned","deleted","pending_verification"]);
 export const availabilityEnum=pgEnum("availability_status",["available","later","offline"]);
 export const genderEnum=pgEnum("gender",["woman","man","nonbinary","other"]);
 export const swipeEnum=pgEnum("swipe_direction",["like","pass","super_like"]);

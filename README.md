@@ -25,7 +25,7 @@ npm run db:migrate
 npm run db:seed
 ```
 
-Generate and commit a Drizzle migration whenever the schema changes. `npm run db:migrate` applies the committed Drizzle migrations, then the PostGIS SQL migrations, without pushing schema changes directly to the database. `npm run db:seed` creates `admin@drunky.dev` with password `AdminPassw0rd!` and demo users.
+Generate and commit a Drizzle migration whenever the schema changes. `npm run db:migrate` applies committed Drizzle migrations, then the PostGIS SQL migrations, without pushing schema changes directly to the database. It also upgrades the known pre-Drizzle schema in place before recording its initial migration; unrecognized or partial schemas are left untouched and reported. Back up production databases before migrating. `npm run db:seed` creates `admin@drunky.dev` with password `AdminPassw0rd!` and demo users.
 
 ## Development
 

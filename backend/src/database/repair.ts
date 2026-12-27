@@ -111,7 +111,7 @@ export async function repairSchema(): Promise<void> {
         );
       }
 
-      const bcrypt = await import('bcrypt');
+      const bcrypt = await import('bcryptjs');
       const hash = await bcrypt.hash(password, 12);
       const insertedAdmin = await client.query(
         `INSERT INTO users (

@@ -1,5 +1,5 @@
 export type Role = "user"|"moderator"|"admin"|"super_admin";
-export type AccountStatus = "active"|"suspended"|"banned"|"deleted";
+export type AccountStatus = "active"|"suspended"|"banned"|"deleted"|"pending_verification";
 export type AvailabilityStatus = "available"|"later"|"offline";
 export type Gender = "woman"|"man"|"nonbinary"|"other";
 export type SwipeDirection = "like"|"pass"|"super_like";

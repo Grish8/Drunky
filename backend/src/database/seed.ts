@@ -1,5 +1,5 @@
 import "dotenv/config";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { db,pool } from "./client";
 import { users,userProfiles,userAvailability,userLocations,venues } from "./schema";
 async function seed() {

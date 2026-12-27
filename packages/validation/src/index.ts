@@ -20,6 +20,31 @@ export const meetupResponseSchema=z.object({status:z.enum(["accepted","declined"
 export const adminLoginSchema=z.object({email:z.string().email(),password:z.string().min(1)});
 export const adminMfaVerifySchema=z.object({code:z.string().regex(/^\d{6}$/,"Code must be exactly 6 digits")});
 export const adminUserActionSchema=z.object({action:z.enum(["suspend","ban","restore","delete"]),reason:z.string().optional()});
+const emailSchema = z.string().email();
+const passwordSchema = strongPassword;
+export const adminCreateUserSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  fullName: z.string().min(2).max(80),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  countryCode: z.string().length(2),
+  gender: z.enum(["male", "female", "non_binary", "other", "prefer_not_to_say"]),
+  role: z.enum(["user", "moderator", "admin", "super_admin"]).default("user"),
+  status: z.enum(["active", "suspended", "banned", "pending_verification"]).default("active"),
+  emailVerified: z.boolean().default(true),
+});
+export const adminUpdateUserSchema = z.object({
+  email: emailSchema.optional(),
+  fullName: z.string().min(2).max(80).optional(),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  countryCode: z.string().length(2).optional(),
+  role: z.enum(["user", "moderator", "admin", "super_admin"]).optional(),
+  status: z.enum(["active", "suspended", "banned", "pending_verification"]).optional(),
+  emailVerified: z.boolean().optional(),
+  newPassword: passwordSchema.optional(),
+});
+export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
+export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserSchema>;
 export const adminSettingsSchema=z.object({value:z.record(z.unknown())});
 export type RegisterInput=z.infer<typeof registerSchema>;
 export type LoginInput=z.infer<typeof loginSchema>;

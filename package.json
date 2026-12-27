@@ -1,7 +1,11 @@
 {
   "name": "drunky",
   "private": true,
-  "workspaces": ["apps/*", "packages/*", "backend"],
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "backend"
+  ],
   "scripts": {
     "dev:web": "npm run dev --workspace @drunky/web",
     "dev:api": "npm run dev --workspace @drunky/backend",
@@ -11,5 +15,12 @@
     "db:seed": "npm run db:seed --workspace @drunky/backend",
     "lint": "npm run lint --workspaces --if-present"
   },
-  "engines": {"node": ">=18"}
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@zxing/library": "^0.23.0",
+    "exceljs": "^4.4.0",
+    "jspdf": "^4.2.1"
+  }
 }

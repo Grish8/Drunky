@@ -1,0 +1,13 @@
+ALTER TYPE public.account_status ADD VALUE IF NOT EXISTS 'deleted';
+ALTER TYPE public.availability_status ADD VALUE IF NOT EXISTS 'available';
+ALTER TYPE public.availability_status ADD VALUE IF NOT EXISTS 'later';
+ALTER TYPE public.gender ADD VALUE IF NOT EXISTS 'woman';
+ALTER TYPE public.gender ADD VALUE IF NOT EXISTS 'man';
+ALTER TYPE public.gender ADD VALUE IF NOT EXISTS 'nonbinary';
+ALTER TYPE public.swipe_direction ADD VALUE IF NOT EXISTS 'super_like';
+ALTER TYPE public.verification_status ADD VALUE IF NOT EXISTS 'verified';
+ALTER TYPE public.report_category ADD VALUE IF NOT EXISTS 'fraud';
+ALTER TYPE public.report_category ADD VALUE IF NOT EXISTS 'unsafe';
+ALTER TYPE public.notification_type ADD VALUE IF NOT EXISTS 'meetup';
+ALTER TYPE public.notification_type ADD VALUE IF NOT EXISTS 'system';
+ALTER TYPE public.notification_type ADD VALUE IF NOT EXISTS 'billing';
