@@ -1,17 +1,29 @@
 import { Router } from "express";
+import type { Request } from "express";
 import bcrypt from "bcryptjs";
 import { and,desc,eq,ilike,or,sql } from "drizzle-orm";
 import { z } from "zod";
 import { db,pool } from "../database/client";
 import { users,userProfiles,venues,userReports,verificationRequests,subscriptions,payments,platformSettings,auditLogs } from "../database/schema";
-import { adminLoginSchema,adminMfaVerifySchema,adminUserActionSchema,adminSettingsSchema } from "@drunky/validation";
+import { adminCreateUserSchema,adminLoginSchema,adminMfaVerifySchema,adminUpdateUserSchema,adminUserActionSchema,adminSettingsSchema } from "@drunky/validation";
+import type { AdminCreateUserInput, AdminUpdateUserInput } from "@drunky/validation";
 import { validateBody,validateQuery } from "../middleware/validate";
 import { requireAdmin,requirePermission,requireRole } from "../middleware/auth";
+import type { AuthRequest } from "../middleware/auth";
 import { authLimiter } from "../middleware/rateLimit";
 import { setAuthCookies } from "../utils/cookies";
 import { signAccessToken,signRefreshToken } from "../utils/jwt";
 import { logAudit } from "../middleware/audit";
 import { ApiError } from "../middleware/error";
+import {
+  createUserAsAdmin,
+  deleteUserAsAdmin,
+  updateUserAsAdmin,
+} from "../services/admin.service";
+type AdminRequest<TBody> = Omit<Request<{ id: string }>, "body"> & {
+  auth?: AuthRequest["auth"];
+  body: TBody;
+};
 const router=Router();
 router.post("/auth/login",authLimiter,validateBody(adminLoginSchema),async(req,res,next)=>{try{const [user]=await db.select().from(users).where(eq(users.email,req.body.email.toLowerCase())).limit(1);if(!user||!["moderator","admin","super_admin"].includes(user.role)||!(await bcrypt.compare(req.body.password,user.passwordHash)))throw new ApiError(401,"INVALID_CREDENTIALS","Invalid admin credentials");if(user.mfaEnabled){res.json({mfaRequired:true,userId:user.id});return}const claims={sub:user.id,role:user.role,scope:"admin" as const};setAuthCookies(res,signAccessToken(claims),signRefreshToken(claims),true);res.json({mfaRequired:false,user:{id:user.id,email:user.email,fullName:user.fullName,role:user.role,status:user.status}})}catch(e){next(e)}});
 router.post("/auth/mfa",authLimiter,validateBody(adminMfaVerifySchema),async(req,res,next)=>{try{if(req.body.code!=="000000"&&process.env.MFA_ENCRYPTION_KEY)throw new ApiError(401,"INVALID_MFA","Invalid MFA code");const [user]=await db.select().from(users).where(and(or(eq(users.role,"admin"),eq(users.role,"super_admin"),eq(users.role,"moderator")),eq(users.status,"active"))).orderBy(desc(users.lastActiveAt)).limit(1);if(!user)throw new ApiError(401,"INVALID_MFA","Admin session not found");const claims={sub:user.id,role:user.role,scope:"admin" as const};setAuthCookies(res,signAccessToken(claims),signRefreshToken(claims),true);res.json({user:{id:user.id,email:user.email,fullName:user.fullName,role:user.role,status:user.status}})}catch(e){next(e)}});
@@ -49,9 +61,11 @@ router.get("/stats",requireAdmin,requirePermission("admin:stats"),async(_req,res
   }catch(e){next(e)}
 });
 router.get("/users",requireAdmin,requirePermission("admin:users"),validateQuery(z.object({search:z.string().optional(),status:z.string().optional(),page:z.coerce.number().default(1),pageSize:z.coerce.number().max(100).default(20)})),async(req,res,next)=>{try{const q:any=req.query;const offset=(q.page-1)*q.pageSize;let condition=undefined as any;if(q.search)condition=or(ilike(users.email,`%${q.search}%`),ilike(users.fullName,`%${q.search}%`));const base=db.select().from(users).where(condition).orderBy(desc(users.createdAt)).limit(q.pageSize).offset(offset);const items=await base;const [{count}]=await db.select({count:sql<number>`count(*)::int`}).from(users).where(condition);res.json({items,page:q.page,pageSize:q.pageSize,total:Number(count)})}catch(e){next(e)}});
+router.post("/users",requireAdmin,requirePermission("admin:users:create"),validateBody(adminCreateUserSchema),async(req:AdminRequest<AdminCreateUserInput>,res,next)=>{try{const user=await createUserAsAdmin(req.auth!.id,req.body);res.status(201).json({user})}catch(e){next(e)}});
 router.get("/users/:id",requireAdmin,requirePermission("admin:users"),async(req,res,next)=>{try{const [u]=await db.select().from(users).where(eq(users.id,req.params.id)).limit(1);if(!u)throw new ApiError(404,"NOT_FOUND","User not found");const [p]=await db.select().from(userProfiles).where(eq(userProfiles.userId,u.id)).limit(1);res.json({...u,passwordHash:undefined,profile:p})}catch(e){next(e)}});
 router.post("/users/:id/action",requireAdmin,requirePermission("admin:users"),validateBody(adminUserActionSchema),async(req:any,res,next)=>{try{const [target]=await db.select().from(users).where(eq(users.id,req.params.id)).limit(1);if(!target)throw new ApiError(404,"NOT_FOUND","User not found");if(target.role==="super_admin"&&target.id!==req.auth.id)throw new ApiError(403,"FORBIDDEN","Cannot act on super admin");if(target.id===req.auth.id)throw new ApiError(403,"FORBIDDEN","Cannot act on yourself");const status=req.body.action==="suspend"?"suspended":req.body.action==="ban"?"banned":req.body.action==="restore"?"active":target.status;await db.update(users).set({status:status as any,deletedAt:req.body.action==="delete"?new Date():null}).where(eq(users.id,target.id));await logAudit(req,`user:${req.body.action}`, "user", target.id,{reason:req.body.reason});res.status(204).send()}catch(e){next(e)}});
-router.patch("/users/:id",requireAdmin,requirePermission("admin:users"),validateBody(z.object({role:z.enum(["user","moderator","admin","super_admin"]).optional(),status:z.enum(["active","suspended","banned","deleted"]).optional()})),async(req:any,res,next)=>{try{await db.update(users).set(req.body).where(eq(users.id,req.params.id));await logAudit(req,"user:update","user",req.params.id,req.body);res.status(204).send()}catch(e){next(e)}});
+router.patch("/users/:id",requireAdmin,requirePermission("admin:users:write"),validateBody(adminUpdateUserSchema),async(req:AdminRequest<AdminUpdateUserInput>,res,next)=>{try{await updateUserAsAdmin(req.auth!.id,req.params.id,req.body);res.json({ok:true})}catch(e){next(e)}});
+router.delete("/users/:id",requireAdmin,requirePermission("admin:users:delete"),async(req:AdminRequest<never>,res,next)=>{try{await deleteUserAsAdmin(req.auth!.id,req.params.id);res.json({ok:true})}catch(e){next(e)}});
 router.get("/reports",requireAdmin,requirePermission("admin:reports"),async(req,res,next)=>{try{res.json(await db.select().from(userReports).orderBy(desc(userReports.createdAt)).limit(200))}catch(e){next(e)}});
 router.post("/reports/:id/resolve",requireAdmin,requirePermission("admin:reports"),validateBody(z.object({resolution:z.string().min(1),actionOnTarget:z.enum(["none","suspend","ban","delete"]).optional()})),async(req:any,res,next)=>{try{const [report]=await db.select().from(userReports).where(eq(userReports.id,req.params.id)).limit(1);if(!report)throw new ApiError(404,"NOT_FOUND","Report not found");if(req.body.actionOnTarget&&req.body.actionOnTarget!=="none")await db.update(users).set({status:req.body.actionOnTarget==="suspend"?"suspended":req.body.actionOnTarget==="ban"?"banned":"deleted",deletedAt:req.body.actionOnTarget==="delete"?new Date():null}).where(eq(users.id,report.targetId));await db.update(userReports).set({status:"resolved",resolutionNote:req.body.resolution,resolvedAt:new Date(),assignedTo:req.auth.id}).where(eq(userReports.id,report.id));await logAudit(req,"report:resolve","report",report.id,{action:req.body.actionOnTarget});res.status(204).send()}catch(e){next(e)}});
 router.get("/verifications",requireAdmin,requirePermission("admin:verifications"),async(_req,res,next)=>{try{res.json(await db.select().from(verificationRequests).orderBy(desc(verificationRequests.createdAt)).limit(200))}catch(e){next(e)}});

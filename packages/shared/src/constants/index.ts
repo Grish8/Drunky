@@ -6,4 +6,23 @@ export const DEFAULT_MIN_DRINKING_AGE:Record<string,number>={US:21,GB:18,KE:18,D
 export const DEFAULT_FALLBACK_AGE=21;
 export const FREE_PLAN={dailySwipes:30,maxRadiusKm:10};
 export const PREMIUM_PLAN={dailySwipes:Infinity,maxRadiusKm:15};
-export const ROLES={user:["discovery:*","profile:*","chat:*","venues:view"],moderator:["moderation:*","admin:reports"],admin:["admin:*"],super_admin:["*"]} as const;
+export const ROLES: Record<string, string[]> = {
+  user: ["app:*"],
+  moderator: [
+    "app:*",
+    "admin:reports:*",
+    "admin:verification:*",
+    "admin:users:read",
+    "admin:users:suspend",
+  ],
+  admin: [
+    "app:*",
+    "admin:*",
+    "admin:users:read",
+    "admin:users:write",
+    "admin:users:create",
+    "admin:users:delete",
+    "admin:users:suspend",
+  ],
+  super_admin: ["app:*", "admin:*", "admin:admins:*", "admin:settings:*", "admin:payments:*"],
+};

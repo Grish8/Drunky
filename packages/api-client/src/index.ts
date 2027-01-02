@@ -36,7 +36,7 @@ export function createDrunkyApi(client:ApiClient){
     admin:{
       login:(body:any)=>client.post("/api/admin/auth/login",body),verifyMfa:(code:string)=>client.post("/api/admin/auth/mfa",{code}),me:()=>client.get("/api/admin/auth/me"),
       stats:()=>client.get("/api/admin/stats"),
-      users:{list:(params:any)=>client.get("/api/admin/users",params),get:(id:string)=>client.get(`/api/admin/users/${id}`),action:(id:string,body:any)=>client.post(`/api/admin/users/${id}/action`,body),update:(id:string,body:any)=>client.patch(`/api/admin/users/${id}`,body)},
+      users:{list:(params:any)=>client.get("/api/admin/users",params),get:(id:string)=>client.get(`/api/admin/users/${id}`),action:(id:string,body:any)=>client.post(`/api/admin/users/${id}/action`,body),create:(body:any)=>client.post("/api/admin/users",body),update:(id:string,body:any)=>client.patch(`/api/admin/users/${id}`,body),remove:(id:string)=>client.delete(`/api/admin/users/${id}`)},
       reports:{list:(params:any)=>client.get("/api/admin/reports",params),resolve:(id:string,body:any)=>client.post(`/api/admin/reports/${id}/resolve`,body)},
       verifications:{list:(params:any)=>client.get("/api/admin/verifications",params),decide:(id:string,body:any)=>client.post(`/api/admin/verifications/${id}/decide`,body)},
       venues:{list:(params:any)=>client.get("/api/admin/venues",params),create:(body:any)=>client.post("/api/admin/venues",body),update:(id:string,body:any)=>client.patch(`/api/admin/venues/${id}`,body),delete:(id:string)=>client.delete(`/api/admin/venues/${id}`)},
